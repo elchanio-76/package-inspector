@@ -1,0 +1,4 @@
+anthropic>=0.40.0
+requests>=2.31.0
+packaging>=23.0
+tomli>=2.0.0; python_version < "3.13"
