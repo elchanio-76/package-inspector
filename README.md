@@ -2,7 +2,7 @@
 *A multi-language package manager vulnerability scanner and remediator*
 
 ## Motivation
-This project was motivated by the lack of comprehensive proactive dependency security auditing tools that can handle multiple package managers and provide actionable remediation advice, and the proliferation of supply chain attacks in popular developer libraries. It is intended as a first line of defence before updating, installing or creating a new project.
+This project was motivated by the need for a controlled private comprehensive proactive dependency security auditing tool that can handle multiple package managers and provide actionable remediation advice, and by the increased risk posed by the proliferation of supply chain attacks in popular developer libraries. It is intended as a first line of defence before updating, installing or creating a new project, while not dependent on an external service (which could itself be compromised).
 
 ## Overview
 This tool analyzes project dependencies to identify potential security vulnerabilities and provide recommendations for mitigation:
