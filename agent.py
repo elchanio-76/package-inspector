@@ -19,6 +19,8 @@ import time
 
 import anthropic
 
+from dotenv import load_dotenv
+
 from prompts import SYSTEM_PROMPT
 from tools import TOOL_DEFINITIONS, execute_tool
 from tools.file_tools import set_project_root
@@ -47,15 +49,18 @@ def run_agent(project_path: str, dry_run: bool = False, verbose: bool = False) -
     # Configure the project root for path-containment checks in file tools
     set_project_root(abs_path)
 
+    # Load API key from .env file
+    load_dotenv()
+    if "ANTHROPIC_API_KEY" not in os.environ:
+        raise ValueError("ANTHROPIC_API_KEY environment variable not set")
+
     client = anthropic.Anthropic()
 
     user_message = f"Analyze the project at: {abs_path}"
     if dry_run:
         user_message += "\n\nIMPORTANT: This is a DRY RUN. Do NOT call write_file. Only read files and generate the security report."
 
-    messages: list[dict] = [
-        {"role": "user", "content": user_message}
-    ]
+    messages: list[dict] = [{"role": "user", "content": user_message}]
 
     print(f"[inspector] Scanning project: {abs_path}", file=sys.stderr)
     print(f"[inspector] Model: {MODEL}", file=sys.stderr)
@@ -128,20 +133,19 @@ def run_agent(project_path: str, dry_run: bool = False, verbose: bool = False) -
             # Fall through — the tool_use blocks before truncation may still be valid.
             # If no tool_use blocks, we need to nudge the model.
             has_tool_use = any(
-                hasattr(b, "type") and b.type == "tool_use"
-                for b in response.content
+                hasattr(b, "type") and b.type == "tool_use" for b in response.content
             )
             if not has_tool_use:
-                messages.append({
-                    "role": "user",
-                    "content": "Please continue your analysis.",
-                })
+                messages.append(
+                    {
+                        "role": "user",
+                        "content": "Please continue your analysis.",
+                    }
+                )
                 continue
 
         if response.stop_reason not in ("tool_use", "max_tokens"):
-            raise RuntimeError(
-                f"Unexpected stop_reason: {response.stop_reason!r}"
-            )
+            raise RuntimeError(f"Unexpected stop_reason: {response.stop_reason!r}")
 
         # Collect and execute tool calls
         tool_results = []
@@ -158,7 +162,10 @@ def run_agent(project_path: str, dry_run: bool = False, verbose: bool = False) -
                     file=sys.stderr,
                 )
             else:
-                print(f"  [tool] {tool_name}({_summarize_input(tool_input)})", file=sys.stderr)
+                print(
+                    f"  [tool] {tool_name}({_summarize_input(tool_input)})",
+                    file=sys.stderr,
+                )
 
             result = execute_tool(tool_name, tool_input)
 
@@ -166,11 +173,13 @@ def run_agent(project_path: str, dry_run: bool = False, verbose: bool = False) -
                 result_preview = json.dumps(result, indent=2)[:500]
                 print(f"  [result] {result_preview}", file=sys.stderr)
 
-            tool_results.append({
-                "type": "tool_result",
-                "tool_use_id": block.id,
-                "content": json.dumps(result),
-            })
+            tool_results.append(
+                {
+                    "type": "tool_result",
+                    "tool_use_id": block.id,
+                    "content": json.dumps(result),
+                }
+            )
 
         if tool_results:
             messages.append({"role": "user", "content": tool_results})
@@ -193,8 +202,12 @@ def _summarize_input(inputs: dict) -> str:
 
 def _print_response_summary(response, iteration: int) -> None:
     """Print a summary of a model response turn."""
-    text_blocks = sum(1 for b in response.content if hasattr(b, "type") and b.type == "text")
-    tool_blocks = sum(1 for b in response.content if hasattr(b, "type") and b.type == "tool_use")
+    text_blocks = sum(
+        1 for b in response.content if hasattr(b, "type") and b.type == "text"
+    )
+    tool_blocks = sum(
+        1 for b in response.content if hasattr(b, "type") and b.type == "tool_use"
+    )
     usage = response.usage
     print(
         f"[iter {iteration + 1}] stop={response.stop_reason} "
