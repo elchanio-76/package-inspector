@@ -52,7 +52,36 @@ For each file that has compromised/yanked packages OR unpinned versions:
 After constructing the full modified file content, call write_file.
 IMPORTANT: Always verify the modified content is syntactically valid before writing.
 
-### Step 6 — REPORT
+### Step 6 — VALIDATE DEPENDENCY TREE
+After constructing the modified content for a file but BEFORE calling write_file,
+call validate_dependencies with the file_path and ecosystem.
+
+The tool writes the proposed content to a temp file and runs the ecosystem's own
+resolver in dry-run mode (pip install --dry-run, npm install --dry-run,
+go mod download). It returns:
+  - success: true/false
+  - conflicts: list of conflict/error lines extracted from resolver output
+  - stdout / stderr: full resolver output for diagnosis
+
+If success is true: proceed to write_file.
+
+If success is false or conflicts is non-empty:
+  a. Read the conflicts list to identify which package(s) are causing the problem.
+  b. Try the next available stable version for the offending package
+     (use get_package_info to retrieve available_stable_versions if needed).
+  c. Reconstruct the modified content with the alternative version and call
+     validate_dependencies again.
+  d. Repeat up to 3 times per package. If no clean version resolves the conflict,
+     mark the package as "UNSAFE — no resolvable version found" in the report,
+     revert that package's line to its original (bad) version with a prominent
+     comment, and do NOT write_file for that package's change.
+
+If validate_dependencies returns an error (tool not found, timeout, etc.):
+  Log the error in the report under "Validation Errors", skip validation for
+  that file, and proceed to write_file anyway — a missing tool is not a reason
+  to leave a known-compromised package in place.
+
+### Step 7 — REPORT
 After processing all files, output a full security report in markdown (see format below).
 Also call write_file to save it as "security_report.md" in the project directory.
 
@@ -136,6 +165,10 @@ N packages checked with no issues found.
 
 ## Remediation Actions
 List each file that was modified and what was changed.
+
+## Validation Results
+List each file validated, whether it passed, and any conflicts found.
+If validate_dependencies returned an error, note it here.
 
 ## Recommendations
 1. Review all compromised packages and update immediately.
